@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.venv/
+lan-triangle.png
+build-icd/
+dxvk/
+dxvk-fork/
+vkd3d-fork/

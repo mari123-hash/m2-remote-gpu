@@ -1,0 +1,76 @@
+diff --git a/libs/vkd3d/device.c b/libs/vkd3d/device.c
+index 53da50df..a10faed1 100644
+--- a/libs/vkd3d/device.c
++++ b/libs/vkd3d/device.c
+@@ -2594,8 +2594,11 @@ static HRESULT vkd3d_init_device_caps(struct d3d12_device *device,
+ 
+     if (!physical_device_info->xfb_properties.transformFeedbackQueries)
+     {
+-        ERR("Lacking support for transform feedback.\n");
+-        return E_INVALIDARG;
++        /* M2RG fork: MoltenVK on Apple M2 has no VK_EXT_transform_feedback.
++         * Stream-output PSO creation and SOSetTargets already fail honestly
++         * when the extension is absent (state.c / command.c), so device
++         * creation can proceed for titles that do not use stream output. */
++        WARN("Lacking support for transform feedback. Stream output will not work.\n");
+     }
+ 
+     single_storage_texel =
+@@ -2609,8 +2612,11 @@ static HRESULT vkd3d_init_device_caps(struct d3d12_device *device,
+ 
+     if (!single_storage_texel || !single_uniform_texel)
+     {
+-        ERR("Lacking support for single texel alignment.\n");
+-        return E_INVALIDARG;
++        /* M2RG fork: MoltenVK on Apple M2 reports 16-byte texel buffer
++         * offset alignment and no single-texel alignment. Typed buffer
++         * views whose offset is not 16-byte aligned may fail view
++         * creation or read incorrectly; this is accepted degradation. */
++        WARN("Lacking support for single texel alignment. Typed buffer views may be affected.\n");
+     }
+ 
+     /* Disable unused Vulkan features. The following features need to remain enabled
+@@ -2718,14 +2724,21 @@ static HRESULT vkd3d_init_device_caps(struct d3d12_device *device,
+     if (!physical_device_info->robustness2_features.robustBufferAccess2 ||
+             !physical_device_info->robustness2_features.robustImageAccess2)
+     {
+-        ERR("Robustness2 features not supported. This is required.\n");
+-        return E_INVALIDARG;
++        /* M2RG fork: MoltenVK on Apple M2 has robustImageAccess2 but not
++         * robustBufferAccess2. Out-of-bounds buffer access falls back to
++         * core robustBufferAccess semantics, which is weaker. */
++        WARN("Robustness2 buffer features not fully supported. Robustness is degraded.\n");
+     }
+ 
+     if (!physical_device_info->robustness2_features.nullDescriptor)
+     {
+-        ERR("Null descriptor in VK_EXT_robustness2 is not supported by this implementation. This is required for correct operation.\n");
+-        return E_INVALIDARG;
++        /* M2RG fork: MoltenVK on Apple M2 has no nullDescriptor, but the
++         * descriptor write paths below still write VK_NULL_HANDLE for
++         * null views (resource.c). That is invalid usage without this
++         * feature and may crash or mis-render; a dummy-resource
++         * replacement is still required for correctness. Device creation
++         * is allowed here only to reach initialization for measurement. */
++        WARN("Null descriptor in VK_EXT_robustness2 is not supported. Null views may break.\n");
+     }
+ 
+     if (vulkan_info->KHR_fragment_shading_rate)
+@@ -9355,6 +9368,17 @@ uint32_t d3d12_device_get_max_descriptor_heap_size(struct d3d12_device *device,
+                 assert(count >= VKD3D_MIN_SAMPLER_DESCRIPTOR_COUNT);
+                 return count;
+             }
++            else if (!d3d12_device_uses_descriptor_buffers(device))
++            {
++                /* M2RG fork: legacy descriptor-set path creates a sampler
++                 * set layout with this many UPDATE_AFTER_BIND samplers.
++                 * MoltenVK on Apple M2 caps that at 1024, below the D3D12
++                 * minimum of 2048, so clamp to the Vulkan limit instead
++                 * of creating an invalid layout. Sampler heaps larger
++                 * than the clamp are rejected at creation time. */
++                return min(VKD3D_MIN_SAMPLER_DESCRIPTOR_COUNT,
++                        device->device_info.vulkan_1_2_properties.maxDescriptorSetUpdateAfterBindSamplers);
++            }
+             else
+             {
+                 return VKD3D_MIN_SAMPLER_DESCRIPTOR_COUNT;
