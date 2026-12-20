@@ -1,6 +1,11 @@
 # M2 Remote GPU
 
-> **Status: archived / abandoned (2026-12-20).**
+![Status: Archived](https://img.shields.io/badge/status-archived-lightgrey)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue)
+![Platforms: Windows | macOS](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS-informational)
+![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue)
+
+> **Status: Archived — Experimental Proof of Concept (2026-12-20).**
 >
 > This was a two-day experiment (2026-12-19 to 2026-12-20) to run
 > Windows games on an old junk PC (Xeon E3-1225 v2, Quadro 600,
@@ -95,6 +100,48 @@ Vulkan commands — no raw pointers or struct padding cross the
 wire. There is **no authentication**: run it only on a trusted
 local network.
 
+```mermaid
+flowchart LR
+  G[Windows game] --> D[DXVK / VKD3D-Proton fork]
+  D --> I[Virtual Vulkan ICD]
+  I -->|TCP over wired LAN| R[Mac receiver]
+  R --> M[MoltenVK on Apple M2]
+  M --> S[Mac-side display]
+```
+
+## Measured results (real hardware)
+
+| Measurement | Result | Notes |
+|---|---|---|
+| LAN upload, Windows → Mac | 945 Mbit/s | Wired LAN, protocol included |
+| Round-trip time | p50 ≈ 0.42 ms | Small messages |
+| 100-cube bench, 1280×1024 | ack p50 ≈ 1.6 ms | ≈316 protocol bytes/frame |
+| Triangle pixel check | 8,192 non-black px | Exact match with software reference |
+
+## Proven / failed / unverified
+
+| Area | Status |
+|---|---|
+| M2 GPU execution via MoltenVK | ✅ Proven |
+| Windows → LAN → Mac GPU → display (own test scenes) | ✅ Proven |
+| Virtual Vulkan ICD enumeration + command forwarding | ✅ Proven |
+| Existing DX11/DX12 game rendering | ❌ Never succeeded (furthest: black Frame 6, then disconnect) |
+| DX12 / Cyberpunk-class titles | ❌ Judged impossible on this hardware |
+| Compute dispatch, multiple descriptor sets | ⚠️ Implemented, unverified on hardware |
+| KosmicKrisp on M2, direct Metal display | ⚠️ Evaluated/planned, unverified |
+
+## If you want to continue this research
+
+Open problems, roughly in order: get a real DX11 title past
+initialization to first non-black frame (descriptor-path drawing
+through DXVK is the main unknown); verify compute dispatch and
+multiple descriptor sets on hardware; measure KosmicKrisp on the
+M2 (it may remove the need for DXVK requirement relaxation);
+replace the browser presenter with direct Metal presentation to
+eliminate readback; add authentication before any non-trusted
+network use. Start from `docs/init-reachability-audit.md`,
+`docs/dxvk-requirements.md`, and `PROGRESS.md`.
+
 ## Repository layout
 
 - `src/m2rg/` — protocol, client, receiver, software and Vulkan
@@ -141,6 +188,16 @@ both machines, double-click `START-Mac.command` on the Mac, then
 the game and launcher exit. Logs land on the desktop as
 `m2rg-log.txt` (Windows) and `m2rg-mac-log.txt` (Mac). Details
 are in `docs/real-hardware-checklist.md` (Japanese).
+
+## Key documents
+
+Most are in Japanese; measurements and verdicts are as recorded.
+
+- [Design](docs/design.md) · [DXVK requirements](docs/dxvk-requirements.md) · [VKD3D requirements](docs/vkd3d-requirements.md)
+- [M2 Vulkan capability verdict](docs/vulkaninfo-m2-verdict.md) · [Cyberpunk verdict](docs/cyberpunk-verdict.md)
+- [Transport research](docs/research-transport.md) · [Graphics stack research](docs/research-graphics-stack.md) · [Remote GPU research](docs/research-remote-gpu.md)
+- [LAN benchmark](docs/net-bench-20261219.md) · [Init reachability audit](docs/init-reachability-audit.md) · [Hardware checklist](docs/real-hardware-checklist.md)
+- [Full experiment log](PROGRESS.md)
 
 ## License
 
